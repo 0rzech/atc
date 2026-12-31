@@ -146,20 +146,27 @@ private[server] final class ServerMenus(
 
   /** Pick a saved session (this directory's first), or return this directory's auto-save without menus. */
   def savedSession(): Option[Path] =
-    if !ui.menusAvailable then
-      if Files.exists(autoSaveFile) then Some(autoSaveFile)
-      else
-        ui.info("No saved session for this directory.")
-        None
+    if ui.menusAvailable then chooseSavedSession("Resume a saved session")
+    else if Files.exists(autoSaveFile) then Some(autoSaveFile)
     else
-      val ordered = SessionCommands.listOrdered(autoSaveFile)
-      if ordered.isEmpty then
-        ui.info("No saved sessions found.")
-        None
-      else
-        val now = Instant.now().nn
-        val labels = ordered.map((summary, isHere) => SessionCommands.formatEntry(summary, isHere, now))
-        ui.chooseIndex("Resume a saved session", labels).flatMap(ordered.lift).map(_._1.path)
+      ui.info("No saved session for this directory.")
+      None
+
+  def savedSessionToDelete(): Option[Path] =
+    if ui.menusAvailable then chooseSavedSession("Delete a saved session")
+    else
+      ui.info("Use /delete <file> when menus are unavailable.")
+      None
+
+  private def chooseSavedSession(title: String): Option[Path] =
+    val ordered = SessionCommands.listOrdered(autoSaveFile)
+    if ordered.isEmpty then
+      ui.info("No saved sessions found.")
+      None
+    else
+      val now = Instant.now().nn
+      val labels = ordered.map((summary, isHere) => SessionCommands.formatEntry(summary, isHere, now))
+      ui.chooseIndex(title, labels).flatMap(ordered.lift).map(_._1.path)
 
   // ── skills ────────────────────────────────────────────────────────
 

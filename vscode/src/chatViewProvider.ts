@@ -14,6 +14,7 @@ import {
   ConnectionStatus,
   HostToWebviewMessage,
   SavedSessionSummary,
+  SessionPickerAction,
   ServerEvent,
   StateEvent,
   WebviewToHostMessage,
@@ -28,7 +29,7 @@ export interface BackendStarter {
 }
 
 export interface ChatViewCallbacks {
-  onSessionsList?(sessions: SavedSessionSummary[], requestId?: string): void;
+  onSessionsList?(sessions: SavedSessionSummary[], action: SessionPickerAction): void;
 }
 
 /** WebviewViewProvider for the ATC sidebar chat, tool blocks, diffs, and interactive approvals. */
@@ -200,8 +201,12 @@ export class AtcChatViewProvider implements vscode.WebviewViewProvider, vscode.D
       this.awaitingChatGptLogin = false;
     }
 
-    if (event.type === 'sessions_list') {
-      this.callbacks?.onSessionsList?.(event.sessions, event.requestId);
+    // Palette commands handle correlated replies themselves; slash commands have no request ID.
+    if (event.type === 'sessions_list' && event.requestId === undefined) {
+      this.callbacks?.onSessionsList?.(event.sessions, 'resume_session');
+    }
+    if (event.type === 'sessions_list_for_deletion' && event.requestId === undefined) {
+      this.callbacks?.onSessionsList?.(event.sessions, 'delete_session');
     }
 
     if (event.type === 'prompt_cancelled') {

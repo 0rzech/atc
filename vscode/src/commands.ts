@@ -8,7 +8,7 @@ import { projectSettingsTarget } from './format';
 import { sanitizeUiText } from './hostSecurity';
 import { buildLaunchSpec, LaunchOptions } from './launcher';
 import { confirmEditorContentAccess } from './pathPolicyGuard';
-import { ClientMessage, ConnectionStatus, ModeArg, ModelSpecInfo, SavedSessionSummary } from './protocol';
+import { ClientMessage, ConnectionStatus, ModeArg, ModelSpecInfo, SavedSessionSummary, SessionPickerAction } from './protocol';
 import { requestReply } from './serverRequest';
 import { editorPath, formatEditorSelection } from './workspaceContext';
 
@@ -18,12 +18,11 @@ export interface CommandDeps {
   starter: BackendStarter;
   outputChannel: vscode.OutputChannel;
   getLaunchOptions: () => Promise<LaunchOptions | undefined>;
-  pendingResumeRequests?: Set<string>;
 }
 
-/** Shared QuickPick flow for both `ATC: Resume Saved Session` and `/resume` typed in chat. */
 export async function showSavedSessionsQuickPick(
   sessions: SavedSessionSummary[],
+  action: SessionPickerAction,
   client: AtcClient,
   chatView: AtcChatViewProvider
 ): Promise<void> {
@@ -40,14 +39,14 @@ export async function showSavedSessionsQuickPick(
       rawPath: s.rawPath,
     })),
     {
-      title: 'ATC: Resume Saved Session',
+      title: action === 'delete_session' ? 'ATC: Delete Saved Session' : 'ATC: Resume Saved Session',
       matchOnDescription: true,
       matchOnDetail: true,
     }
   );
   if (picked) {
     await chatView.reveal();
-    client.send({ type: 'resume_session', path: picked.rawPath });
+    client.send({ type: action, path: picked.rawPath });
   }
 }
 
@@ -61,11 +60,15 @@ function modelItem(m: ModelSpecInfo, active?: string, classified?: string) {
   return { label: m.ref, description, ref: m.ref };
 }
 
+const sessionRequests = {
+  resume_session: ['list_sessions', 'sessions_list'],
+  delete_session: ['list_sessions_for_deletion', 'sessions_list_for_deletion'],
+} as const;
 let listSessionsSeq = 0;
 
 /** Register all native VS Code commands contributed by the ATC extension. */
 export function registerCommands(context: vscode.ExtensionContext, deps: CommandDeps): void {
-  const { client, chatView, starter, outputChannel, getLaunchOptions, pendingResumeRequests } = deps;
+  const { client, chatView, starter, outputChannel, getLaunchOptions } = deps;
 
   const waitForInitialState = (): Promise<void> => {
     if (client.state || !client.isRunning || client.status === 'error' || client.status === 'stopped') {
@@ -106,6 +109,20 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Command
         await run();
       }
     });
+
+  const pickSession = async (action: SessionPickerAction): Promise<void> => {
+    const requestId = `ls-${++listSessionsSeq}-${Date.now()}`;
+    const [request, response] = sessionRequests[action];
+    const sessions = await requestReply(client, { type: request, requestId }, 5000, (event) => {
+      if (event.type === response && event.requestId === requestId) return event.sessions;
+      return undefined;
+    });
+    if (sessions === undefined) {
+      void vscode.window.showWarningMessage('Timed out waiting for saved sessions from ATC.');
+      return;
+    }
+    await showSavedSessionsQuickPick(sessions, action, client, chatView);
+  };
 
   const stateCommand = (name: string, run: () => Promise<void>) =>
     readyCommand(name, async () => {
@@ -387,28 +404,8 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Command
       }
     }),
 
-    readyCommand('atc.resumeSession', async () => {
-      const requestId = `ls-${++listSessionsSeq}-${Date.now()}`;
-      pendingResumeRequests?.add(requestId);
-      let sessions: SavedSessionSummary[] | undefined;
-      try {
-        sessions = await requestReply(client, { type: 'list_sessions', requestId }, 5000, (event) => {
-          // Only legacy servers omit the list request id.
-          if (event.type === 'sessions_list' && (event.requestId === undefined || event.requestId === requestId)) {
-            return event.sessions;
-          }
-          return undefined;
-        });
-      } finally {
-        pendingResumeRequests?.delete(requestId);
-      }
-
-      if (sessions === undefined) {
-        void vscode.window.showWarningMessage('Timed out waiting for saved sessions from ATC.');
-        return;
-      }
-      await showSavedSessionsQuickPick(sessions, client, chatView);
-    }),
+    readyCommand('atc.resumeSession', () => pickSession('resume_session')),
+    readyCommand('atc.deleteSession', () => pickSession('delete_session')),
 
     panelCommand('atc.managePermissions', 'permissions'),
 

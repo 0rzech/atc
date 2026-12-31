@@ -263,6 +263,10 @@ so the next start does not offer the conversation the user discarded. Conversati
 messages, a custom title, pending notes from `/run`, task notes or TODOs make a session
 non-empty. Scripted runs and redirected input neither save nor offer to resume.
 
+`/delete` lets you pick a saved session, or use `/delete <file>` for a specific save.
+Confirm the file path to permanently remove it. This leaves the open conversation intact,
+so its automatic checkpoint can be written again. Use `/new` to discard the open conversation.
+
 `SessionStore.checkpoint` writes an exclusive temporary file with the usual size limit and
 permissions, then replaces the previous save with an atomic move, or a replacement move where
 the file system has none. Failed writes leave the previous checkpoint intact; temporary

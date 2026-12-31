@@ -87,7 +87,9 @@ private[server] enum ServerAction:
   case Compact(instructions: String, generation: Long)
   case SaveSession(path: String)
   case ResumeSession(path: String)
+  case DeleteSession(path: String)
   case ListSessions(requestId: Option[ClientRequestId])
+  case ListSessionsForDeletion(requestId: Option[ClientRequestId])
   case ToggleSkill(name: String, source: String, enabled: Boolean)
   case DeleteSkill(name: String, source: String)
   case InitProject
@@ -474,7 +476,9 @@ private[server] final class ServerTransport(
       case "compact" => offerAction(ServerAction.Compact(str("instructions"), cancelGeneration.get()))
       case "save_session" => offerAction(ServerAction.SaveSession(str("path")))
       case "resume_session" => offerAction(ServerAction.ResumeSession(str("path")))
+      case "delete_session" => offerAction(ServerAction.DeleteSession(str("path")))
       case "list_sessions" => offerAction(ServerAction.ListSessions(requestId))
+      case "list_sessions_for_deletion" => offerAction(ServerAction.ListSessionsForDeletion(requestId))
       case "revoke_grant" =>
         val (kind, target, access, idx, all) =
           (strOpt("kind"), strOpt("target"), strOpt("access"), intOpt("index"), bool("all"))

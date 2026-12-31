@@ -369,6 +369,29 @@ class ServerTerminalSuite extends munit.FunSuite, ServerFixture:
       h.closeEofOnly()
     finally ()
 
+  test("/delete requires confirmation and only removes a valid saved session"):
+    val (project, globalDir) = setupEchoProject()
+    val saved = SessionStore.autoSavePath(globalDir.getParent.nn, project).resolveSibling("example.json").nn
+    SessionStore.checkpoint(saved, SessionSnapshot(List(Msg.User("work")), Nil, Nil, TaskNotes(goal = "work"), Nil, "echo/echo"))
+    for i <- 1 to 20 do Files.copy(saved, saved.resolveSibling(s"newer-$i.json"))
+    Files.setLastModifiedTime(saved, java.nio.file.attribute.FileTime.fromMillis(1000))
+    withServer(menus(project), globalDir): h =>
+      h.command("/delete", "cancel")
+      assertEquals(h.pick(_.contains("work")).options.size, 20)
+      val cancel = h.until { case c: ServerEvent.ConfirmRequest => c }
+      h.tell(ClientMessage.ConfirmResponse(cancel.id, false))
+      assert(h.finish("cancel").contains(ServerEvent.Info("Cancelled.")))
+      assert(Files.exists(saved))
+      h.command(s"/delete $saved", "delete")
+      val confirm = h.until { case c: ServerEvent.ConfirmRequest => c }
+      h.tell(ClientMessage.ConfirmResponse(confirm.id, true))
+      h.finish("delete")
+      assert(!Files.exists(saved))
+      val other = Files.writeString(project.resolve("other.json"), "{}").nn
+      h.command("/delete other.json", "invalid")
+      assert(h.finish("invalid").exists(_.isInstanceOf[ServerEvent.Error]))
+      assert(Files.exists(other))
+
   test("resume prints Task Notes before Todos for terminal clients"):
     val (project, globalDir) = setupEchoProject()
     val saved = SessionStore.autoSavePath(globalDir.getParent.nn, project)

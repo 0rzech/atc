@@ -3,7 +3,6 @@ import { AtcClient } from './atcClient';
 import { AtcChatViewProvider, BackendStarter } from './chatViewProvider';
 import { registerCommands, showSavedSessionsQuickPick } from './commands';
 import { hasApproveAllArg, LaunchOptions } from './launcher';
-import { SavedSessionSummary } from './protocol';
 import { createBackendLifecycle } from './starter';
 import { AtcStatusBar } from './statusBar';
 
@@ -136,17 +135,9 @@ export function activate(context: vscode.ExtensionContext): void {
     restart: () => lifecycle.restart(),
   };
 
-  const pendingResumeRequests = new Set<string>();
-
   const chatView = new AtcChatViewProvider(context.extensionUri, client, starter, {
-    onSessionsList: (sessions: SavedSessionSummary[], requestId?: string) => {
-      if (requestId && pendingResumeRequests.has(requestId)) {
-        return;
-      }
-      if (!requestId && pendingResumeRequests.size > 0) {
-        return;
-      }
-      void showSavedSessionsQuickPick(sessions, client, chatView);
+    onSessionsList: (sessions, action) => {
+      void showSavedSessionsQuickPick(sessions, action, client, chatView);
     },
   });
   const statusBar = new AtcStatusBar(client);
@@ -181,7 +172,6 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       return opts;
     },
-    pendingResumeRequests,
   });
 }
 

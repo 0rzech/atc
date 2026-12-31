@@ -205,6 +205,7 @@ export function dispatchServerEvent(ev: ServerEvent, ctx: EventDispatchContext):
       break;
     case 'title':
     case 'sessions_list':
+    case 'sessions_list_for_deletion':
     case 'path_policy':
     case 'request_done':
     case 'completions':

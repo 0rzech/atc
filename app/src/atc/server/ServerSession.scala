@@ -306,7 +306,9 @@ private[server] final class ServerSession(
       case ServerAction.Compact(instructions, gen) => compact(instructions, gen)
       case ServerAction.SaveSession(path) => saveSession(path)
       case ServerAction.ResumeSession(path) => resumeSession(path)
+      case ServerAction.DeleteSession(path) => deleteSession(path)
       case ServerAction.ListSessions(requestId) => listSessions(requestId)
+      case ServerAction.ListSessionsForDeletion(requestId) => listSessionsForDeletion(requestId)
       case ServerAction.ToggleSkill(name, source, enabled) => commands.toggleSkill(name, source, enabled)
       case ServerAction.DeleteSkill(name, source) => commands.deleteSkillByName(name, source)
       case ServerAction.InitProject =>
@@ -500,8 +502,30 @@ private[server] final class ServerSession(
       case Right(msg) => transport.emit(ServerEvent.Success(msg))
       case Left(err) => transport.emit(ServerEvent.Error(err))
 
+  def deleteSession(arg: String): Unit =
+    val cleaned = SessionStore.unquotePath(arg)
+    if cleaned.isBlank then transport.emit(ServerEvent.Error("delete_session requires a file path."))
+    else
+      try deleteSessionPath(SessionCommands.sessionPath(cwd, cleaned))
+      catch
+        case NonFatal(e) => transport.emit(ServerEvent.Error(s"Could not delete session: ${Debug.describe(e)}"))
+
+  def deleteSessionPath(path: Path): Unit =
+    def confirm(question: String): Boolean =
+      commands.confirmWithUser(question, "Delete", transport.currentGeneration)
+
+    SessionCommands.delete(autoSaveFile, path)(confirm) match
+      case Right(Some(msg)) => transport.emit(ServerEvent.Success(msg))
+      case Right(None) => transport.emit(ServerEvent.Info("Cancelled."))
+      case Left(err) => transport.emit(ServerEvent.Error(err))
+
   def listSessions(requestId: Option[String]): Unit =
-    transport.emit(ServerProtocol.sessionsList(SessionCommands.listOrdered(autoSaveFile), requestId = requestId))
+    val sessions = ServerProtocol.savedSessions(SessionCommands.listOrdered(autoSaveFile))
+    transport.emit(ServerEvent.SessionsList(sessions, requestId.filter(_.nonEmpty)))
+
+  def listSessionsForDeletion(requestId: Option[String]): Unit =
+    val sessions = ServerProtocol.savedSessions(SessionCommands.listOrdered(autoSaveFile))
+    transport.emit(ServerEvent.SessionsListForDeletion(sessions, requestId.filter(_.nonEmpty)))
 
   def resumeSession(arg: String): Unit =
     val cleaned = SessionStore.unquotePath(arg)

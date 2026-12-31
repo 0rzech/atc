@@ -383,6 +383,18 @@ class AgentServerSuite extends munit.FunSuite, ServerFixture:
       assertEquals(state("title").str, "Saved work")
       assertEquals(state("mode").str, "read-only")
       assert(state("sessionGrants").arr.isEmpty)
+
+      // Cancelling the active confirmation must not discard a separately queued deletion.
+      harness.send(ujson.Obj("type" -> "delete_session", "path" -> saveFile))
+      val firstPrompt = harness.collectUntil(_("type").str == "ask_request").last
+      harness.send(ujson.Obj("type" -> "delete_session", "path" -> saveFile))
+      harness.send(ujson.Obj("type" -> "cancel"))
+      val deletion = harness.collectUntil(_("type").str == "ask_request").last
+      assertNotEquals(deletion("id").str, firstPrompt("id").str)
+      assert(Files.exists(project.resolve("saved-session.json")))
+      harness.send(ujson.Obj("type" -> "ask_response", "id" -> deletion("id"), "answer" -> "Delete"))
+      harness.collectUntil(e => e("type").str == "success" && e("message").str.contains("Deleted saved session"))
+      assert(!Files.exists(project.resolve("saved-session.json")))
     finally harness.close()
 
   test("untrusted project grants trigger trust_request and fail closed when declined"):
@@ -1207,11 +1219,28 @@ class AgentServerSuite extends munit.FunSuite, ServerFixture:
         s"Expected strictly monotonic state revisions, got $revisions",
       )
 
-      // 3. list_sessions echoes requestId onto sessions_list.
-      harness.send(ujson.Obj("type" -> "list_sessions", "requestId" -> "ls-req-42"))
-      val listed = harness.collectUntil(_("type").str == "sessions_list").last
-      assertEquals(listed("requestId").str, "ls-req-42")
-      assert(listed("sessions").arr.nonEmpty, "Expected auto-saved session in sessions_list")
+      val saved = SessionStore.autoSavePath(globalDir.getParent.nn, project)
+      for i <- 1 to 20 do Files.copy(saved, saved.resolveSibling(s"archive-$i.json"))
+      // Palette requests echo their ID; slash commands send the same event without an ID.
+      val flows = List(
+        ("/resume", "list_sessions", "sessions_list"),
+        ("/delete", "list_sessions_for_deletion", "sessions_list_for_deletion"),
+      )
+      for (line, request, response) <- flows do
+        val id = s"$request-42"
+        harness.send(ujson.Obj("type" -> request, "requestId" -> id))
+        val listed = harness.collectUntil(_("type").str == response).last
+        assertEquals(listed("requestId").str, id)
+        assertEquals(listed("sessions").arr.size, 20)
+
+        harness.send(ujson.Obj("type" -> "command", "line" -> line))
+        val picker = harness.collectUntil(_("type").str == response).last
+        assert(!picker.obj.contains("requestId"))
+        assertEquals(picker("sessions").arr.size, listed("sessions").arr.size)
+
+      harness.send(ujson.Obj("type" -> "delete_session"))
+      val error = harness.collectUntil(_("type").str == "error").last
+      assert(error("message").str.contains("requires a file path"))
     finally harness.close()
 
   test("write_starter_config emits config_written and custom provider rejects built-in preset name collisions"):

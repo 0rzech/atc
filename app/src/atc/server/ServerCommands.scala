@@ -204,6 +204,12 @@ private[server] final class ServerCommands(
                 menus match
                   case Some(shown) => shown.savedSession().foreach(ops.resumeSessionPath)
                   case None => ops.listSessions(None)
+            case Cmd.Delete =>
+              if arg.nonEmpty then ops.deleteSession(arg)
+              else
+                menus match
+                  case Some(shown) => shown.savedSessionToDelete().foreach(ops.deleteSessionPath)
+                  case None => ops.listSessionsForDeletion(None)
             case Cmd.Quit => ()
         catch
           case NonFatal(e) =>
@@ -393,7 +399,7 @@ private[server] final class ServerCommands(
     if confirmWithUser(SkillCommands.deleteQuestion(skill, cwd), "Delete", generation) then deleteSkill(skill)
     else transport.emit(ServerEvent.Info("Cancelled."))
 
-  private def confirmWithUser(question: String, confirmLabel: String, generation: Long): Boolean =
+  def confirmWithUser(question: String, confirmLabel: String, generation: Long): Boolean =
     terminal match
       case Some(ui) => ui.confirm(question)
       case None =>
@@ -571,6 +577,9 @@ private[server] object ServerCommands:
     def resetRepl(): Unit
     def compact(instructions: String, generation: Long): Unit
     def saveSession(arg: String): Unit
+    def deleteSession(arg: String): Unit
+    def deleteSessionPath(path: Path): Unit
     def listSessions(requestId: Option[String]): Unit
+    def listSessionsForDeletion(requestId: Option[String]): Unit
     def resumeSession(arg: String): Unit
     def resumeSessionPath(path: Path): Unit

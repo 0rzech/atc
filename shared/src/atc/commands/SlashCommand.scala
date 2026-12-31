@@ -151,6 +151,12 @@ enum SlashCommand(
         "restore the last session or a saved file",
         SlashCommand.Section.SessionContext,
       )
+  case Delete
+      extends SlashCommand(
+        "/delete [file]",
+        "delete a saved session after confirmation",
+        SlashCommand.Section.SessionContext,
+      )
   case Quit
       extends SlashCommand(
         "/quit",

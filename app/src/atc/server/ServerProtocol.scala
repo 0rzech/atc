@@ -164,12 +164,11 @@ private[atc] object ServerProtocol extends StateEncoding:
         RestoredMessage("tools", results = Some(results.map(r => RestoredResult(r.callId, r.output, r.isError))))
     ServerEvent.HistoryRestored(snapshot.model, entries, snapshot.title)
 
-  def sessionsList(
+  def savedSessions(
     sessions: List[(SessionStore.Summary, Boolean)],
     now: Instant = Instant.now().nn,
-    requestId: Option[String] = None,
-  ): ServerEvent =
-    val items = sessions.map: (summary, isCurrentDir) =>
+  ): List[SavedSession] =
+    sessions.map: (summary, isCurrentDir) =>
       SavedSession(
         path = PlatformPath.display(summary.path),
         rawPath = summary.path.toAbsolutePath.nn.normalize.nn.toString,
@@ -181,7 +180,6 @@ private[atc] object ServerProtocol extends StateEncoding:
         isCurrentDirectory = isCurrentDir,
         cwd = summary.cwd,
       )
-    ServerEvent.SessionsList(items, requestId.filter(_.nonEmpty))
 
   // ── server -> client blocking prompts ─────────────────────────────
 

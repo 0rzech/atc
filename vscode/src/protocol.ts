@@ -451,6 +451,7 @@ export interface PathPolicyEvent {
   withinWorkspace: boolean;
 }
 
+export type SessionPickerAction = 'resume_session' | 'delete_session';
 export interface SavedSessionSummary {
   path: string;
   rawPath: string;
@@ -590,6 +591,7 @@ export type ServerEvent =
   | { type: 'session_cleared' }
   | { type: 'history_restored'; model: string; messages: RestoredMessage[]; title?: string }
   | { type: 'sessions_list'; requestId?: string; sessions: SavedSessionSummary[] }
+  | { type: 'sessions_list_for_deletion'; requestId?: string; sessions: SavedSessionSummary[] }
   | PermissionRequestEvent
   | AskRequestEvent
   | SkillRequestEvent
@@ -669,7 +671,9 @@ export type ClientMessage =
   | { type: 'compact'; instructions?: string }
   | { type: 'save_session'; path?: string }
   | { type: 'resume_session'; path?: string }
+  | { type: 'delete_session'; path: string }
   | { type: 'list_sessions'; requestId?: string }
+  | { type: 'list_sessions_for_deletion'; requestId?: string }
   | {
       type: 'revoke_grant';
       kind?: SessionGrantKind;

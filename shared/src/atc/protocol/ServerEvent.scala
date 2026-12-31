@@ -110,6 +110,10 @@ object ServerEvent:
   ) extends ServerEvent
   @key("sessions_list") final case class SessionsList(sessions: List[SavedSession], requestId: Option[String] = None)
       extends ServerEvent
+  @key("sessions_list_for_deletion") final case class SessionsListForDeletion(
+    sessions: List[SavedSession],
+    requestId: Option[String] = None,
+  ) extends ServerEvent
   @key("title") final case class Title(title: String) extends ServerEvent
   /** Predicted next user input, or `None` to clear it. */
   @key("suggestion") final case class Suggestion(text: Option[String]) extends ServerEvent

@@ -150,6 +150,12 @@
         "icon": "$(history)"
       },
       {
+        "command": "atc.deleteSession",
+        "title": "Delete Saved Session",
+        "category": "ATC",
+        "icon": "$(trash)"
+      },
+      {
         "command": "atc.saveSession",
         "title": "Save Session",
         "category": "ATC",

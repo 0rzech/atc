@@ -387,7 +387,7 @@ final class TerminalClient(tui: Tui, server: AgentProcess, options: ClientOption
       case q: Question => enqueue(q)
       // Events meant for editor extensions with dedicated panels.
       case _: (SetupRequired | ConfigWritten | ProviderModels | ProviderSaved | ChatGptLoginStarted |
-            ChatGptLoginResult | SessionsList | PathPolicy) => ()
+            ChatGptLoginResult | SessionsList | SessionsListForDeletion | PathPolicy) => ()
 
   private def begin(event: ServerEvent.Ready): Unit =
     tui.maxImages = event.imageLimits.maxImagesPerMessage

@@ -179,6 +179,29 @@ object SessionCommands:
     val current = autoSaveFile.toAbsolutePath.nn.normalize.nn
     SessionStore.listSaved(sessionsDir(current), first = Some(current)).map(s => s -> (s.path == current))
 
+  /** Validate explicit paths too, and refuse a checkpoint replaced while the prompt was open. */
+  def delete(autoSaveFile: Path, path: Path)(confirm: String => Boolean): Either[String, Option[String]] =
+    val display = PlatformPath.display(path)
+
+    try
+      if Files.isSymbolicLink(path) then Left(s"Cannot delete a session through a symbolic link: $display")
+      else
+        val saved = SessionStore.read(path)
+        val warning =
+          if Files.exists(autoSaveFile) && Files.isSameFile(path, autoSaveFile) then
+            "This conversation stays open and may be saved again."
+          else ""
+
+        if !confirm(s"Permanently delete saved session $display? $warning") then Right(None)
+        else if Files.isSymbolicLink(path) || SessionStore.read(path) != saved then
+          Left(s"Session changed during confirmation; not deleted: $display")
+        else
+          Files.delete(path)
+          Right(Some(s"Deleted saved session: $display"))
+    catch
+      case _: java.nio.file.NoSuchFileException => Left(s"Saved session not found: $display")
+      case NonFatal(e) => Left(s"Could not delete saved session $display: ${Debug.message(e)}")
+
   /** Restore `saved` into `host` and `agent` (after `startOver()`), returning an optional
     * model-difference notice and the confirmation message. */
   def restoreInto(saved: SessionSnapshot, models: Models, agent: Agent, host: Host): (Option[String], String) =
